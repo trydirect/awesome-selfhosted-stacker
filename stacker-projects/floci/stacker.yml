@@ -16,24 +16,19 @@ app:
   - ./data:/app/data
   environment:
     FLOCI_TLS_ENABLED: 'false'
-    FLOCI_HOSTNAME: floci
-    FLOCI_SERVICES_DOCKER_NETWORK: floci_default
+    FLOCI_HOSTNAME: app
+    FLOCI_SERVICES_DOCKER_NETWORK: "${FLOCI_DOCKER_NETWORK}"
     FLOCI_SERVICES_LAMBDA_HOT_RELOAD_ENABLED: 'true'
-    FLOCI_BASE_URL: http://floci:4566
+    FLOCI_BASE_URL: http://app:4566
     FLOCI_SERVICES_RDS_PROXY_BASE_PORT: '7001'
   command: null
-  healthcheck:
-    test: CMD curl -f http://localhost:4566/_floci/health || exit 1
-    interval: 10s
-    timeout: 5s
-    retries: 10
 services:
   - name: floci-ui
     image: floci/floci-ui:0.7.0
     ports:
       - "4500:4500"
     environment:
-      FLOCI_ENDPOINT: http://floci:4566
+      FLOCI_ENDPOINT: http://app:4566
       AWS_REGION: us-east-1
       AWS_ACCESS_KEY_ID: test
       AWS_SECRET_ACCESS_KEY: test
@@ -60,6 +55,7 @@ deploy:
     server: null
     public_ports:
     - '4566'
+    - '4500'
   server: null
   registry: null
   default_target: null
@@ -91,10 +87,8 @@ config_contract:
   services:
     app:
       fields:
-        FLOCI_HOSTNAME:
-          mutability: generated
-          type: alphanumeric
-          length: 16
+        FLOCI_SERVICES_DOCKER_NETWORK:
+          mutability: editable
         FLOCI_TLS_ENABLED:
           mutability: editable
           display: boolean

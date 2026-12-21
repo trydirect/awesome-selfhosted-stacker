@@ -561,7 +561,7 @@ is `u32`.
 | **archivesspace** | Requires one-time `setup-database.sh` on first deploy | Add `app.command:` or run `docker exec ... /archivesspace/scripts/setup-database.sh` |
 | **All projects** | `generate-secrets.sh` sed delimiter bug — `-base64` output contains `/` which breaks sed's `/` delimiter, corrupting `.env` values | Use `|` delimiter: `sed -i "" "s|^KEY=.*|KEY=$(openssl rand -base64 32)|" .env` |
 | **shlink** | `${VAR:-default}` bash-style default syntax in `app.environment` is NOT supported — stacker's substitution only handles bare `${VAR_NAME}` and errors on the literal string including `:-` | Use plain `${VAR}` and define the key (even empty) in `.env`/`.env.example` |
-| **All local deploys** | `--target local` uses a hardcoded, unnamespaced Compose project name (`stacker`) — deploying project B can recreate/destroy project A's running local containers, and generic volume names (e.g. `postgres_data`) collide across projects, silently reusing stale DB data with the wrong credentials ([stacker#235](https://github.com/trydirect/stacker/issues/235)) | If a freshly-deployed service fails DB auth (`role "x" does not exist`) right after a *different* project was deployed locally, suspect volume collision first — check `docker volume ls \| grep stacker_`, `docker volume rm stacker_<name>`, redeploy |
+| **All local deploys** | ~~`--target local` uses a hardcoded, unnamespaced Compose project name (`stacker`)~~ — **fixed, re-verified 2026-11-18 on `0.3.9 (b8bda48)`**: the Compose project name is now the project name (`mosquitto-app-1`, `docker compose -p strata`), so deploying project B no longer touches project A's containers ([stacker#235](https://github.com/trydirect/stacker/issues/235), name half). The **volume-collision half is unverified** in this pass — generic volume names may still collide across projects | If a freshly-deployed service fails DB auth (`role "x" does not exist`) right after a *different* project was deployed locally, suspect volume collision first — check `docker volume ls`, `docker volume rm <volume>`, redeploy |
 
 ---
 
@@ -776,6 +776,25 @@ stacker agent logs <app-name>
 
 ## 12. Common Failure Patterns
 
+### "Project '<name>' was not found on Stacker API"
+
+Deployments are recorded **per Stacker API environment**. After a CLI
+update the active endpoint may change (0.3.4 defaulted to
+`dev.try.direct`, 0.3.9 to production `try.direct`), and `stacker status`
+then reports projects from the other environment as missing:
+
+```
+Error: Deployment to server failed: Project 'waha' was not found on Stacker API
+https://try.direct/stacker. ... run `stacker whoami` to verify the active
+Stacker API or re-login with `stacker login --api-url <stacker-api-url>`
+```
+
+Run `stacker whoami` after every CLI update — it shows the active API,
+the login expiry, and the **plan limits** (Free plan: 20 deploys/month,
+1 provider — budget test runs accordingly). To reach old deployments,
+re-login against their API (`--api-url`), or simply redeploy on the
+current environment.
+
 ### "Deployment paused — internal error"
 
 Usually a `local-exec provisioner error` in the Install Service's Ansible
@@ -986,6 +1005,60 @@ Case study, 2026-08-19/20, build `0.3.1 (144d1a6)`:
   check sibling resource types (volumes) for the same bug class — that's
   exactly how this was found.
 
+Case study, 2026-11-18, build `0.3.9 (b8bda48)` (CLI jumped 0.3.4 → 0.3.9
+mid-session; per the doctrine above, every checkable claim was
+re-reproduced):
+
+- stacker#235 (compose project name half) — **fixed**: local deploys now
+  use a per-project Compose name (`docker compose -p <project>`, container
+  `<project>-app-1`), verified with a fresh mosquitto deploy + `stacker
+  destroy -y` teardown (both clean). Volume-name collision half not
+  re-tested.
+- Port-conflict pre-validation (§10) — **confirmed unchanged**: `✗
+  Deployment to local failed: Host port conflict detected before deploy:
+  • port 9090 (service 'app') is already allocated on this host`. (Note:
+  the check does NOT fire when the ports are held by the same project's
+  own running containers — compose up just reuses them.)
+- **`--force-new` semantics changed**: help now reads "Skip server
+  pre-check; force fresh cloud provision even if deploy.server exists" —
+  i.e. server reuse is the DEFAULT via a pre-check, `--server <NAME>`
+  reuses by name, and `--lock` persists server details into stacker.yml
+  for later redeploys. The §15 note about `--force-rebuild` silently
+  provisioning a new server is therefore **pre-0.3.9 behavior** (repro'd on
+  0.3.4); not re-verified with a real provision on 0.3.9 (see plan limits
+  below).
+- stacker#241-family gap (cloud firewall `list`) — **partial fix**:
+  `stacker cloud firewall list --server-id <deleted>` now returns a clean
+  `404 {"message":"Server not found"}`, but the wrapper is still wrong for
+  a read command: `Deployment to cloud failed: Failed to configure cloud
+  firewall ...`.
+- Empty `${VAR}` resolution (e.g. `BASE_PATH=` empty in `.env`) — **still
+  silently resolves to the empty string**: `stacker deploy --target cloud
+  --dry-run` reports `✓ validated payload and credentials` and the failure
+  only surfaces post-deploy at SSH-key authorization (`public key could
+  not be read at /stacker-project-test.pub`). Fail fast is still missing.
+- **New: multi-environment auth** — the default Stacker API is now
+  production `https://try.direct/stacker` (0.3.4 talked to
+  `dev.try.direct`). Deployments are recorded per environment: projects
+  deployed earlier through another API surface `Project '<name>' was not
+  found on Stacker API` in `stacker status`. Always run `stacker whoami`
+  after a CLI update — it shows the active API **and the plan limits**
+  (Free plan: 20 deploys/month, 1 provider — budget cloud test runs
+  accordingly).
+- **New validation lint** beyond the E/W table: uncoded warnings for empty
+  structural fields (`app.dockerfile`, `proxy.config`,
+  `deploy.compose_file`, `deploy.cloud.remote_payload_file`, `hooks.*`)
+  with `Run stacker config fix to remove empty structural path fields
+  safely`, plus `[I001] info (project.identity)` when `project.identity`
+  is unset (remote deploys fall back to stack_code `custom-stack`).
+- **New CLI surface** worth knowing: `stacker target [local|cloud|server]`
+  (switch/inspect active target), `stacker destroy -y [--volumes]`
+  (teardown; `-y` required), `stacker resolve` (force-complete a stuck
+  `paused`/`error` deployment — useful after backend-side failures),
+  `stacker whoami` (extended), `pull`, `sync`, `ci`, `pipe`, `monitor`,
+  `explain`, `update`, and the marketplace lifecycle (`find`, `templates`,
+  `install`, `submit`, `rollback`).
+
 ---
 
 ## 14. Testing
@@ -1025,12 +1098,41 @@ stacker deploy --target cloud --key=htz-0
 stacker deploy --target cloud --key=htz-0 --force-new --environment production
 ```
 
-### ⚠️ `--force-rebuild` on fresh cloud deploys
+**0.3.9 server-reuse semantics (re-verified 2026-11-18):** `--force-new`
+now means *"Skip server pre-check; force fresh cloud provision even if
+`deploy.server` exists"* — i.e. a plain `stacker deploy --target cloud`
+**reuses an existing server by default** (pre-check), `--server <NAME>`
+selects one explicitly, and `--lock` persists server details into
+`stacker.yml` for later redeploys. Other new flags: `--watch`/`--no-watch`
+(watch is the default for cloud), `--plan` / `--apply-plan <FINGERPRINT>`
+(read-only deployment plans), `--runtime runc|kata`, `--notify`,
+`--no-hooks`, `--allow-untrusted-hooks`, and `[SERVICE]` for surgical
+single-service deploys.
+
+**`--from <STEP>` (verified 2026-12-21, 0.3.12):** pipeline steps are
+`validate|generate|pre-build|deploy|post-deploy`; `stacker deploy --from
+<step>` re-runs from that step through the end of the pipeline (verified:
+`--from deploy` skipped validate/generate/pre-build and re-hit the same
+deploy-step failure deterministically when the flags were repeated). **It
+does not restore the failed attempt's CLI flags** — the resume re-resolves
+target/server from `stacker.yml` + the deployment lock: `--from deploy`
+after a failed `--target server --server-host 127.0.0.1` attempted a
+*cloud* deploy to the lock's stale server name instead ("Server
+'floci-1025' not found"). Always repeat your flags alongside `--from`; the
+"continue with: stacker deploy --from <step>" hint omits them. Also new in
+0.3.12: a **compose image preflight** at step `generate` that rejects
+missing/inaccessible/platform-incompatible images before deploying (caught
+a nonexistent tag in librebooking); `stacker destroy` remains local-only —
+remote teardown prints the `ssh … docker compose down` command instead.
+
+### ⚠️ `--force-rebuild` on fresh cloud deploys (pre-0.3.9 observation)
 
 **Do NOT use `--force-rebuild` with `--force-new` on a fresh cloud deploy.**
 This combination causes SSH key installation to fail — the key is saved locally
 but never installed on the server. Use `--force-new` alone for new servers, and
 `--force-rebuild` only for redeploying to existing servers.
+(Recorded on 0.3.4; not yet re-verified on 0.3.9, whose server pre-check
+may change this — see §13.5.)
 
 ### Dual-target stacker.yml pattern
 

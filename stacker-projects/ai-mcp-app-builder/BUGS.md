@@ -35,3 +35,21 @@ host. Build and run were verified on x86 (Docker build + `docker run`,
 
 - Docker image builds on x86 (Hetzner, native) with the placeholder fix
 - Container runs and serves HTTP 200 on port 3000
+
+## Re-test campaign round 2 — 2026-12-21
+
+- **LFS workaround VERIFIED WORKING**: the pre-built image
+  `optimum/ai-mcp-app-builder:1.0.0` (public) deploys and serves —
+  deployment #1645/1646, external `:3000` → 200. The upstream
+  `Shubhamsaboo/awesome-llm-apps` LFS-404 remains, but the template no
+  longer builds from that source.
+- **NEW [BUG] (fixed here): healthcheck used `localhost`, which resolves to
+  `::1` first** (glibc address sorting; `/etc/hosts` lists both) while the
+  Next.js app listens on **IPv4 `0.0.0.0:3000` only** — every check failed
+  `wget: can't connect ... Connection refused` and the container sat
+  `(unhealthy)` despite serving 200 externally. Evidence:
+  `/proc/net/tcp` has `00000000:0BB8 ... 0A` (LISTEN), `/proc/net/tcp6`
+  has none; `wget http://127.0.0.1:3000/` → OK, `wget http://localhost:3000/`
+  → refused. Fix: healthcheck now uses `http://127.0.0.1:3000/` — after
+  redeploy (#1646) the container reports `(healthy)`. Lesson: use explicit
+  `127.0.0.1` in container healthchecks against IPv4-only listeners.

@@ -48,3 +48,21 @@ stacker deploy --target server --server-host 46.224.127.228 --server-user root -
 ## Environment
 - Test server: 46.224.127.228
 - Logged: 2026-10-11
+
+## Re-check 2026-12-21 (re-test campaign round 2) — STILL BLOCKED
+
+Tested the newest upstream release `apitable/all-in-one:v1.14.0-beta_2031`
+(template pin bumped from `v1.13.0-beta.1_2016`): **same failure class** —
+
+```
+Caused by: java.sql.SQLSyntaxErrorException: You have an error in your SQL
+syntax ... near '-DDB_ENGINE=mysqlclient_release_version change  `describe`
+`description`  varch' at line 1
+  at liquibase.changelog.ChangeSet.execute(ChangeSet.java:718)
+```
+
+Liquibase starts (`clearChecksums` succeeds) but the changeset still breaks
+on an un-substituted `-DDB_ENGINE=…` placeholder → backend-server never
+starts, `curl :8084` → 000, container `(unhealthy)`. Deployment #1643
+completed infra-wise (image pulls; the CLI image preflight cannot see
+runtime bugs). Entry stays BLOCKED upstream.
