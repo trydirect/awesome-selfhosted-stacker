@@ -58,3 +58,44 @@ that step and re-fails deterministically when flags are repeated — but it
 does NOT carry the failed attempt's flags (resume without flags silently
 switched to the stacker.yml default target and the lock's stale server).
 Semantics recorded in SKILL.md §15.
+
+---
+
+## Re-test campaign round 2 — 2026-12-21 (same server 46.224.34.63)
+
+Queue: open-webui (fix broken dockerfile→image), swarm-ui (retry),
+bolt-diy (retry upstream image), apitable (retry upstream liquibase),
+ai-mcp-app-builder (LFS build). Also exercising `stacker deploy --from`
+on real step failures (flags must be repeated — SKILL.md §15).
+
+| # | Stack | Status | Notes |
+|---|-------|--------|-------|
+| 6 | open-webui | ✅ done 2026-12-21 | dockerfile bug already fixed (image-based now); #1640 first-shot: healthy, ext 200 |
+| 7 | swarm-ui | ✅ done 2026-12-21 | old "no image" bug already fixed; NEW: .env.example omits 5 deploy vars (fixed); #1641 completed via `--from validate` resume — first real-workflow --from test! ext 200 |
+| 8 | bolt-diy | ✅ done 2026-12-21 | upstream vite crash FIXED in new builds; v0.0.11 pruned upstream→latest (limitation noted); #1642 healthy, ext 200 |
+| 9 | apitable | ❌ still BLOCKED 2026-12-21 | liquibase SQL bug reproduces on newest v1.14.0-beta_2031 (un-substituted -DDB_ENGINE placeholder); entry updated, no success file |
+| 10 | ai-mcp-app-builder | ✅ done 2026-12-21 | LFS workaround verified (pre-built image, ext 200); NEW lesson: healthcheck `localhost`→::1 refused vs IPv4-only listener — fixed to 127.0.0.1, healthy on #1646 |
+
+### Round 2 result — 10/10 cumulative
+
+open-webui, swarm-ui, bolt-diy, ai-mcp-app-builder: ✅ verified
+(4 success files). apitable: ❌ still BLOCKED upstream (liquibase SQL bug
+reproduces on newest v1.14.0-beta_2031 — un-substituted `-DDB_ENGINE`
+placeholder; infra deploys fine). `--from` exercised in anger on swarm-ui
+(three validate-step resumes with repeated flags → #1641 completed through
+the full pipeline from step `validate`).
+
+Cross-cutting lesson (floci class + new): container healthchecks must use
+tools that exist in the image AND explicit `127.0.0.1` when the listener is
+IPv4-only (`localhost` prefers `::1` via glibc sorting → refused).
+
+Correction to round 1: the remote runtime layout is still the shared
+`/home/trydirect/project` (verified by cleanup on the server); the
+`$HOME/stacker/<name>` path seen in the --from test is only the CLI's
+upload staging — stacker#240's shared-path behavior NOT fixed.
+
+Marketing note (2026-12-21): the `--from <STEP>` resume — proven in the
+field on swarm-ui (#1641, three resumes from `validate`) — is a marketing
+hook; brief written to
+`~/work/try.direct/config/marketing/deploy-from-step-resume-hook.md` (headline
+options + proof points + the flags-inheritance caveat).
