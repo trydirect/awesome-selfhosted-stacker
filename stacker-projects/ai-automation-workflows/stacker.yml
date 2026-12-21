@@ -152,7 +152,7 @@ deploy:
     provider: hetzner
     ssh_key: ${BASE_PATH}/stacker-project-test
     region: hel1
-    size: cpx32
+    size: cpx22
     key: htz-0
     public_ports:
       # Only 22 (SSH) and 80/443 (NPM) are public. Flowise, n8n, Qdrant,

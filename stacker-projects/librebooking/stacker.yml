@@ -9,14 +9,15 @@ install:
 
 app:
   type: custom
-  image: librebooking/librebooking:7.1.0
+  image: librebooking/librebooking:8.0.0
   ports:
-    - "8080:80"
+    - "8080:8080"
   environment:
-    DB_HOST: mysql
-    DB_NAME: librebooking
-    DB_USER: librebooking
-    DB_PASSWORD: "${DB_PASSWORD}"
+    LB_DATABASE_HOSTSPEC: mysql
+    LB_DATABASE_NAME: librebooking
+    LB_DATABASE_USER: librebooking
+    LB_DATABASE_PASSWORD: "${DB_PASSWORD}"
+    LB_INSTALL_PASSWORD: "${INSTALL_PASSWORD}"
   volumes:
     - librebooking_config:/var/www/html/config
 
@@ -66,18 +67,21 @@ config_contract:
   services:
     app:
       fields:
-        DB_PASSWORD:
+        LB_DATABASE_PASSWORD:
           mutability: generated
           type: alphanumeric
           length: 32
           display: password
-        DB_HOST:
+        LB_INSTALL_PASSWORD:
+          mutability: generated
+          type: alphanumeric
+          length: 32
+          display: password
+        LB_DATABASE_HOSTSPEC:
           mutability: editable
-        DB_NAME:
+        LB_DATABASE_NAME:
           mutability: editable
-        DB_USER:
-          mutability: editable
-        volumes:
+        LB_DATABASE_USER:
           mutability: editable
     mysql:
       fields:
@@ -127,13 +131,13 @@ marketplace:
 
     | Service | Port | Description |
     | ------- | ---- | ----------- |
-    | app | 80 (public on 8080) | `ghcr.io/librebooking/librebooking:latest` |
+    | app | 8080 (public on 8080) | `librebooking/librebooking:8.0.0` |
     | mysql | 3306 (local only) | Database |
 
     ## What you configure
 
     - **Domain** (`commonDomain`): the hostname the stack is served on
-    - **Defaults provided**: `DB_HOST`, `DB_NAME`, `DB_USER`, `MYSQL_DATABASE`, `MYSQL_USER` ship prefilled and can be adjusted in the deploy form
+    - **Defaults provided**: `LB_DATABASE_HOSTSPEC`, `LB_DATABASE_NAME`, `LB_DATABASE_USER`, `MYSQL_DATABASE`, `MYSQL_USER` ship prefilled and can be adjusted in the deploy form
 
     All 3 credentials (passwords and keys) are generated per
     deployment and stored in your project's secret store.

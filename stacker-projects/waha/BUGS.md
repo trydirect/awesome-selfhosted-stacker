@@ -114,3 +114,28 @@ environment — #1427 never got a server, #1472 deployed to the **forbidden
 shared host** 46.224.127.228. Neither was reused; the verified deployment
 above uses waha's own fresh server 2.31.175.24 per the
 fresh-server-per-project rule.
+
+---
+
+## Re-check notes — re-test campaign 2026-12-21 (0.3.12 / 5fd9094)
+
+- **Empty `${BASE_PATH}` silent resolution — STILL REPRODUCES.** Re-checked
+  with `stacker deploy --target cloud --dry-run` in `../prometheus` (its
+  `.env` has `BASE_PATH=` empty): `✓ Remote cloud deploy dry-run validated
+  payload and credentials` — no fail-fast; the failure still surfaces only
+  post-deploy at SSH-key authorization. Entry kept.
+- **Project-scoped cloud credential lookup — SAME MESSAGE.** `stacker deploy
+  --target cloud --dry-run --key htz-0` (htz-0 not in this project's scope)
+  → `Configuration validation error: No saved cloud credential found with
+  name 'htz-0'` — still no scoping explanation or available-key list. New
+  UX alongside: `✗ deploy failed at step 'validate' — continue with:
+  stacker deploy --from validate` (step resume). Entry kept.
+- **NEW [BUG] auto-firewall does not add ports for a `--target server` deploy
+  over an existing Stacker-managed firewall.** waha's `public_ports: ['3000']`
+  never reached the firewall: after deployment #1633 (server 997) the rules
+  were still bunkerweb's (`7000/80/6379/443/22/443-udp`), external
+  `curl :3000/*` → 000 while containers were `Up (healthy)`. Manual fix:
+  `stacker cloud firewall add --public-ports 3000/tcp --server-id 997` →
+  200s. SKILL.md §1 claims existing-server redeploys trigger auto-firewall
+  (`deploy.rs:1449`, "Server has srv_ip") — it did not fire here (or
+  targeted no firewall).

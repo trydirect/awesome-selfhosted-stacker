@@ -67,3 +67,31 @@ Notes:
   (80/443/7000 are in `deploy.cloud.public_ports` + firewall rules).
 - Server left running (servers are never deleted). The existing-server phase
   deploys to the older spare server `bunkerweb-202d` @ 78.47.139.250.
+
+---
+
+## Re-test 2026-12-21 — campaign run (stacker 0.3.12 / 5fd9094)
+
+**Deployment:** #1632 (hash `deployment_a9feb145-6f52-49e0-b6b0-b06701758b05`),
+server `bunkerweb` @ 46.224.34.63 (Hetzner cpx22, fsn1) — the campaign's test
+server, created by this deployment (`--force-new`).
+
+```bash
+stacker deploy --target cloud --key htz-14 --force-new
+```
+
+| Check | Result |
+|---|---|
+| `stacker status` | ✓ #1632 — completed (resolves from `.stacker/deployment-cloud.lock`) |
+| `stacker agent status --deployment <hash>` (pinned, #234) | ● online; `project-app-1` + `project-redis-1` running |
+| Services (stacker status) | ports `80:8080`, `443:8443`, `443:8443/udp`, `7000:7000` (fixed contract) |
+| `curl -L http://46.224.34.63/` | **200** at `https://46.224.34.63/setup` (301→302→/setup) |
+| `curl http://46.224.34.63:7000/` | 303 → `/setup` (web UI) |
+| `stacker cloud firewall list --server-id 997` | **clean listing** (the old "Failed to configure" bug is fixed) |
+
+Bug bookkeeping (full details in `BUGS.md`): removed as fixed —
+`cloud firewall list` wrapper, `POSTGRES_DB`-on-redis contract, template
+port/env contract, #1420 blocked-verification. Kept — local port-7000
+(AirPlay), stale-status for deleted servers (not re-testable), auto-firewall
+loopback `6379` rule (re-verified today), `--force-rebuild` new-server
+(unverified on 0.3.12).

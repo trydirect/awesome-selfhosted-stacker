@@ -30,4 +30,12 @@ if need "DB_ROOT_PASSWORD"; then
   sed_inplace "s|^DB_ROOT_PASSWORD=.*|DB_ROOT_PASSWORD=$(openssl rand -hex 16)|" .env
   echo "  Generated DB_ROOT_PASSWORD"
 fi
+if need "INSTALL_PASSWORD"; then
+  if grep -q "^INSTALL_PASSWORD=" .env; then
+    sed_inplace "s|^INSTALL_PASSWORD=.*|INSTALL_PASSWORD=$(openssl rand -hex 16)|" .env
+  else
+    echo "INSTALL_PASSWORD=$(openssl rand -hex 16)" >> .env
+  fi
+  echo "  Generated INSTALL_PASSWORD"
+fi
 echo "Secrets ready."
