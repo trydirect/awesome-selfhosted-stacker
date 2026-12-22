@@ -99,3 +99,55 @@ field on swarm-ui (#1641, three resumes from `validate`) — is a marketing
 hook; brief written to
 `~/work/try.direct/config/marketing/deploy-from-step-resume-hook.md` (headline
 options + proof points + the flags-inheritance caveat).
+
+---
+
+## Re-test campaign round 3 — 2026-12-22 (same server 46.224.34.63)
+
+Queue (data-driven from remaining open BUGS entries, light→heavy):
+whoogle(1 entry), miniflux(2), shlink(2), writefreely(1), hanko(4).
+Quota watch: Free plan ~20 deploys/month — Dec usage is near the cap
+(failed attempts count); if a quota error appears, the round pauses.
+
+Incident note (2026-12-22): debugging `generate-secrets.sh` with `bash -x`
+printed a secret value (writefreely `ADMIN_PASSWORD`, likely `DB_PASSWORD`
+too) into the terminal. Reported to Vasili per protocol; both values
+rotated immediately (regenerated, never displayed). `bash -x` is banned
+for scripts that read `.env`.
+
+| # | Stack | Status | Notes |
+|---|-------|--------|-------|
+| 11 | whoogle | ✅ done 2026-12-22 | 5000-conflict already fixed (5001:5000); #1647 healthy, ext 401 = auth gate working |
+| 12 | miniflux | ✅ done 2026-12-22 | 5 попыток / 4 причины: port_conflict (классифицирован! postgres publish + caddy-proxy double-ownership), пустой DATABASE_URL passthrough (класс nocodb) → фиксы; #1651 ext 200 |
+| 13 | shlink | ✅ done 2026-12-22 | proxy:caddy-коллизия (2-й стэк! обход: proxy none), postgres publish убран, пин 5.2.1; #1653: /rest/v3/health 200 |
+| 14 | writefreely | ✅ done 2026-12-22 | 9 деплоев / 9 находок: ghcr-образ, ENTRYPOINT≠command, config.ini-mount, keys_parent_dir=parent, права тома (alpine wf-perms), init-цепочка keys+db, лупы restart на one-shot, 404=пустой инстанс, stale-volume коллизия. #1660 зелёный |
+| 15 | hanko | ✅ done 2026-12-22 | 5 деплоев: ghcr-тег не существовал (префлайт НЕ поймал — гэп покрытия!), схема secrets.keys, миграции через hanko-migrate-сервис, volume-коллизия при ротации (3-й раз); #1665 ext 200 |
+
+### Round 3 result — 15/15 cumulative
+
+whoogle/miniflux/shlink/writefreely/hanko: ✅ verified (5 success files).
+writefreely = the marathon (9 deploys, 9 findings); hanko = 5 deploys.
+
+Cross-cutting rules learned this round:
+- compose `command` = ARGS to an existing ENTRYPOINT (writefreely/hanko
+  binaries); a real command needs an image WITHOUT an entrypoint (the
+  alpine `wf-perms` trick).
+- One-shot init services + `depends_on` + app `restart` self-healing is the
+  working multi-step-init pattern (generator has no restart/user knobs —
+  one-shots loop harmlessly).
+- Named volumes initialize root:root while images often run as non-root →
+  explicit chown init needed.
+- ALWAYS `docker compose down --volumes` after rotating DB passwords
+  mid-stack (stale-volume auth failures — 3 occurrences).
+- Image preflight coverage is registry-inconsistent (docker.io yes,
+  ghcr no).
+
+Secrets incidents (2026-12-22, three in one day): (1) `bash -x` on
+generate-secrets printed writefreely ADMIN/DB_PASSWORD; (2) `docker compose
+config` printed hanko DB_PASSWORD/SECRETS_DEFAULT; (3) `cat config.yaml`
+printed hanko DB_PASSWORD/SECRETS_DEFAULT (embedded values — a names-only
+grep is NOT a safe check). All rotated immediately, values never reused.
+Banned outputs: `docker compose config`, `docker inspect` Config.Env, bulk
+printenv/env, `bash -x` on .env readers, and any full-content print of
+files that can embed secret VALUES (config.yaml-class). Safe: key names
+only (awk -F: field 1), grep -c, structure checks.

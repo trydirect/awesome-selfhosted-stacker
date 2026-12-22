@@ -10,7 +10,7 @@ install:
 
 app:
   type: custom
-  image: writeas/writefreely:0.15.0
+  image: ghcr.io/writefreely/writefreely:v0.17.3
   ports:
     - "8082:8080"
   environment:
@@ -22,10 +22,34 @@ app:
     WF_DB_PASSWORD: "${DB_PASSWORD}"
   volumes:
     - writefreely_data:/data
+    - ./config.ini:/go/config.ini:ro
   depends_on:
+    - wf-perms
+    - wf-init-keys
+    - wf-init-db
     - mysql
 
 services:
+  - name: wf-perms
+    image: alpine:3.20
+    command: "sh -c 'mkdir -p /data/keys && chown -R 2:2 /data'"
+    volumes:
+      - writefreely_data:/data
+  - name: wf-init-keys
+    image: ghcr.io/writefreely/writefreely:v0.17.3
+    command: "-c /go/config.ini keys generate"
+    volumes:
+      - writefreely_data:/data
+      - ./config.ini:/go/config.ini:ro
+  - name: wf-init-db
+    image: ghcr.io/writefreely/writefreely:v0.17.3
+    command: "-c /go/config.ini db init"
+    volumes:
+      - writefreely_data:/data
+      - ./config.ini:/go/config.ini:ro
+    depends_on:
+      - wf-perms
+      - wf-init-keys
   - name: mysql
     image: mysql:8.4.4
     ports:

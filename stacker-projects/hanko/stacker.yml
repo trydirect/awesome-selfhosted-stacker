@@ -2,7 +2,7 @@ name: hanko
 
 app:
   type: custom
-  image: ghcr.io/teamhanko/hanko:v0.11.1
+  image: ghcr.io/teamhanko/hanko:latest
   ports:
     - "8002:8000"
   volumes:
@@ -17,8 +17,17 @@ app:
     HANKO_SERVER_PUBLIC_PORT: "8000"
     HANKO_URL: http://localhost:8000
   command: serve public --config /etc/config.yaml
+  depends_on:
+    - hanko-migrate
 
 services:
+  - name: hanko-migrate
+    image: ghcr.io/teamhanko/hanko:latest
+    command: "migrate up --config /etc/config.yaml"
+    volumes:
+      - ./config.yaml:/etc/config.yaml:ro
+    depends_on:
+      - hanko-db
   - name: hanko-db
     image: postgres:16.4-alpine
     environment:
