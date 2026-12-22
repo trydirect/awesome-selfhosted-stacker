@@ -34,4 +34,9 @@ if need "ADMIN_PASSWORD"; then
   sed_inplace "s|^ADMIN_PASSWORD=.*|ADMIN_PASSWORD=$(openssl rand -hex 16)|" .env
   echo "  Generated ADMIN_PASSWORD"
 fi
+if ! grep -q "^DATABASE_URL=" .env 2>/dev/null; then
+  db_pass=$(grep "^DB_PASSWORD=" .env | cut -d= -f2-)
+  echo "DATABASE_URL=postgres://miniflux:${db_pass}@postgres:5432/miniflux?sslmode=disable" >> .env
+  echo "  Composed DATABASE_URL"
+fi
 echo "Secrets ready."

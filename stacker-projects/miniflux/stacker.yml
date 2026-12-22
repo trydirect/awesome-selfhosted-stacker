@@ -9,7 +9,7 @@ install:
 
 app:
   type: custom
-  image: miniflux/miniflux:latest
+  image: miniflux/miniflux:2.3.6
   ports:
     - "8080:8080"
   environment:
@@ -22,8 +22,6 @@ app:
 services:
   - name: postgres
     image: postgres:16.4-alpine
-    ports:
-      - "127.0.0.1:5432:5432"
     environment:
       POSTGRES_DB: miniflux
       POSTGRES_USER: miniflux
@@ -37,12 +35,8 @@ services:
       retries: 5
 
 proxy:
-  type: caddy
+  type: none
   auto_detect: false
-  domains:
-    - domain: rss.example.com
-      ssl: off
-      upstream: app:8080
 
 deploy:
   target: server
@@ -56,7 +50,7 @@ deploy:
     size: cpx22
     ssh_key: ${BASE_PATH}/stacker-project-test
     public_ports:
-      - "80"
+      - "8080"
       - "443"
       - "8080"
 

@@ -41,3 +41,52 @@ generate_if_empty "SESSION_SECRET"
 generate_if_empty "APP_SECRET"
 generate_if_empty "NEXTAUTH_SECRET"
 generate_if_empty "ADMIN_PASSWORD"
+
+# Compose the WriteFreely config from .env (the public image has no env-based
+# config and no entrypoint — see BUGS.md; regenerated every run so secret
+# rotation always lands in the config).
+db_pass=$(grep "^DB_PASSWORD=" "$ENV_FILE" | cut -d'=' -f2-)
+wf_host=$(grep "^WF_HOST=" "$ENV_FILE" 2>/dev/null | cut -d'=' -f2-)
+wf_host=${wf_host:-blog.example.com}
+cat > config.ini << CFGEOF
+[server]
+hidden_host          = 
+port                 = 8080
+bind                 = 0.0.0.0
+tls_cert_path        = 
+tls_key_path         = 
+autocert             = false
+templates_parent_dir = 
+static_parent_dir    = 
+pages_parent_dir     = 
+keys_parent_dir      = /data
+hash_seed            = 
+gopher_port          = 0
+
+[database]
+type     = mysql
+filename = 
+username = writefreely
+password = ${db_pass}
+database = writefreely
+host     = mysql
+port     = 3306
+tls      = false
+
+[app]
+site_name             = 
+site_description      = 
+host                  = http://${wf_host}:8080
+theme                 = write
+editor                = 
+disable_js            = false
+webfonts              = true
+landing               = 
+simple_nav            = false
+wf_modesty            = false
+chorus                = false
+forest                = false
+disable_drafts        = false
+single_user           = true
+CFGEOF
+echo "Generated: config.ini"

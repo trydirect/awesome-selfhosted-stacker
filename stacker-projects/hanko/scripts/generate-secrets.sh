@@ -50,7 +50,8 @@ database:
   database: hanko
   dialect: postgres
 secrets:
-  default: ${SECRETS_DEFAULT}
+  keys:
+    - ${SECRETS_DEFAULT}
 EOF
 
 if need "HANKO_DATABASE_PASSWORD" || need "POSTGRES_PASSWORD"; then
